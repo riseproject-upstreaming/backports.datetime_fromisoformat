@@ -1,6 +1,8 @@
 name: Publish
 
 on:
+  pull_request:
+    branches: [main]
   release:
     types: [released]
   workflow_dispatch:
@@ -25,11 +27,19 @@ jobs:
 
       - name: Capture the ref
         run: |
-          echo "event_ref=`echo '${{ github.event.release.tag_name }}${{ github.event.ref }}'`" >> $GITHUB_ENV
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "event_ref=${{ github.ref }}" >> $GITHUB_ENV
+          else
+            echo "event_ref=`echo '${{ github.event.release.tag_name }}${{ github.event.ref }}'`" >> $GITHUB_ENV
+          fi
 
       - name: Capture the release tag
         run: |
-          echo "release_tag=`echo '${{ github.event.release.tag_name }}${{ github.event.inputs.requested_release_tag }}'`" >> $GITHUB_ENV
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "release_tag=v2.0.3" >> $GITHUB_ENV
+          else
+            echo "release_tag=`echo '${{ github.event.release.tag_name }}${{ github.event.inputs.requested_release_tag }}'`" >> $GITHUB_ENV
+          fi
 
       - name: Normalize the release tag into a version
         run: |
@@ -122,6 +132,9 @@ jobs:
         uses: pypa/cibuildwheel@v3.4.1
         env:
           CIBW_ENABLE: pypy pypy-eol
+          CIBW_TEST_REQUIRES: pytest pytz
+          CIBW_TEST_COMMAND: pytest {project}/tests
+          CIBW_TEST_SKIP: "pp*"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -201,6 +214,7 @@ jobs:
           path: dist/*.tar.gz
 
   publish_to_test_pypi:
+    if: github.event_name != 'pull_request'
     needs:
       [pre_build_sanity_check, build_wheels, build_wheels_windows, build_sdist]
     runs-on: ubuntu-latest
